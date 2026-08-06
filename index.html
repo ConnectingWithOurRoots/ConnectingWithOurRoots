@@ -1550,7 +1550,18 @@ async function renderFeedback(){
   const count = document.getElementById('feedback-count');
   if(!list || !count) return;
 
-  const items = await getFeedbackItems();
+  // Try server first
+  let items = null;
+  try {
+    const res = await fetch('/api/comments');
+    if(res.ok) items = await res.json();
+  } catch(e) { items = null; }
+
+  if(!items){
+    // fallback to local IndexedDB
+    items = await getFeedbackItems();
+  }
+
   count.textContent = items.length
     ? (LANG === 'es' ? `${items.length} comentario${items.length === 1 ? '' : 's'} guardado${items.length === 1 ? '' : 's'}` : `${items.length} saved comment${items.length === 1 ? '' : 's'}`)
     : (LANG === 'es' ? 'Sin comentarios aún' : 'No comments yet');
@@ -1577,9 +1588,42 @@ async function submitFeedback(){
   const text = input.value.trim();
   if(!text) return;
 
-  await saveFeedbackItem({ text, createdAt: new Date().toISOString() });
-  await trimFeedbackItems(50);
+  const payload = { text, createdAt: new Date().toISOString() };
+  let savedOnServer = false;
+  try {
+    const res = await fetch('/api/comments', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    if(res.ok) savedOnServer = true;
+  } catch(e){ savedOnServer = false; }
+
+  if(!savedOnServer){
+    // fallback to local
+    await saveFeedbackItem(payload);
+    await trimFeedbackItems(50);
+  }
+
   input.value = '';
+  await renderFeedback();
+}
+
+// Clear all comments (try server, fallback to local)
+async function clearAllFeedback(){
+  try {
+    const res = await fetch('/api/comments', { method: 'DELETE' });
+    if(res.ok){ await renderFeedback(); return; }
+  } catch(e){}
+
+  // fallback: clear indexedDB store
+  const db = await openFeedbackDb();
+  if(!db) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(FEEDBACK_STORE, 'readwrite');
+    const store = tx.objectStore(FEEDBACK_STORE);
+    const req = store.clear();
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
   await renderFeedback();
 }
 
