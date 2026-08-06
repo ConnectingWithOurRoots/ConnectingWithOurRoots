@@ -90,7 +90,9 @@ app.get('/admin', (req, res) => {
           const res = await fetch('/api/comments');
           const rows = await res.json();
           const tbody = document.querySelector('#tbl tbody');
-          tbody.innerHTML = rows.map(r=>`<tr><td>${r.id}</td><td>${escape(r.text)}</td><td>${r.createdAt}</td><td><button class="btn del" onclick="del(${r.id})">Eliminar</button></td></tr>`).join('');
+          tbody.innerHTML = rows.map(function(r){
+            return '<tr><td>'+r.id+'</td><td>'+escape(r.text)+'</td><td>'+r.createdAt+'</td><td><button class="btn del" onclick="del('+r.id+')">Eliminar</button></td></tr>';
+          }).join('');
         }
         function escape(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
         async function del(id){
