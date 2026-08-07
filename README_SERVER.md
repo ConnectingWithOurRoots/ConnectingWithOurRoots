@@ -24,5 +24,13 @@ El servidor corre por defecto en http://localhost:3000
 - Interfaz administrativa (SQL-like) disponible en `http://localhost:3000/admin`.
 
 Notas:
-- Si quieres mantener copias locales en el navegador, la app sigue guardando en IndexedDB como fallback.
-- Para importar comentarios locales a la DB central, publica manualmente desde la consola del navegador (o reenviando con el formulario cuando el servidor esté en marcha).
+- La base de datos SQLite se guarda en `comments.db` dentro de este repositorio.
+- Si usas Docker, la base de datos queda en `./data/comments.db`.
+- El sitio ya no guarda comentarios en el navegador; solo los persiste en la API conectada a SQLite.
+- Para levantar todo junto con Docker, usa `docker compose up --build` desde la raíz del repo.
+- Si abres `index.html` desde un host que no sea el mismo servidor Node, debes configurar `comments-api-base` o `window.COMMENTS_API_BASE`.
+
+Docker:
+
+- La imagen expone el puerto `3000`.
+- `docker-compose.yml` monta `./data` para que la base persista fuera del contenedor.

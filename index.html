@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>GHT — Cadena Logística de Exportación</title>
 <meta name="theme-color" content="#F6F4EE">
+<meta name="comments-api-base" content="">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -1474,8 +1475,19 @@ function formatFeedbackDate(value){
   });
 }
 
+function getCommentsApiBase(){
+  const meta = document.querySelector('meta[name="comments-api-base"]');
+  const configured = (window.COMMENTS_API_BASE || (meta && meta.content) || '').trim();
+  return configured.replace(/\/$/, '');
+}
+
+function commentsApiUrl(path){
+  const base = getCommentsApiBase();
+  return base ? `${base}${path}` : path;
+}
+
 async function fetchFeedbackItems(){
-  const res = await fetch('/api/comments');
+  const res = await fetch(commentsApiUrl('/api/comments'));
   if(!res.ok){
     throw new Error('No se pudieron cargar los comentarios');
   }
@@ -1525,7 +1537,7 @@ async function submitFeedback(){
 
   const payload = { text, createdAt: new Date().toISOString() };
   try {
-    const res = await fetch('/api/comments', {
+    const res = await fetch(commentsApiUrl('/api/comments'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     if(!res.ok){
@@ -1542,7 +1554,7 @@ async function submitFeedback(){
 
 async function clearAllFeedback(){
   try {
-    const res = await fetch('/api/comments', { method: 'DELETE' });
+    const res = await fetch(commentsApiUrl('/api/comments'), { method: 'DELETE' });
     if(!res.ok){
       throw new Error('No se pudieron borrar los comentarios');
     }
