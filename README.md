@@ -2,9 +2,21 @@
 
 ## Despliegue
 
-Este repositorio ahora incluye todo lo necesario para levantar la aplicación completa en un solo contenedor: frontend, API y SQLite.
+Este repositorio puede funcionar con GitHub Pages para el frontend y Render para la API con SQLite.
 
-### Opción recomendada: Docker
+### Opción 1: GitHub Pages + Render
+
+1. Publica este mismo repo en Render usando [render.yaml](render.yaml).
+2. Render te dará una URL pública como `https://tu-servicio.onrender.com`.
+3. En [index.html](index.html) coloca esa URL en `comments-api-base`.
+
+```html
+<meta name="comments-api-base" content="https://tu-servicio.onrender.com">
+```
+
+Con eso, GitHub Pages envía los comentarios a la API de Render y la API los guarda en SQLite con disco persistente.
+
+### Opción 2: todo local con Docker
 
 ```bash
 docker compose up --build
@@ -28,4 +40,4 @@ npm start
 
 ### Nota sobre GitHub Pages
 
-GitHub Pages solo sirve el frontend estático. Si quieres usar ese dominio público con comentarios persistentes, necesitas servir esta misma app desde Node/Docker en otro host. El código ya quedó preparado para eso, pero GitHub Pages por sí solo no ejecuta SQLite ni `server.js`.
+GitHub Pages solo sirve el frontend estático. Para que los comentarios persistan, necesita apuntar a una API externa. La forma más cercana a tu otro proyecto es Render + SQLite en este mismo repo.

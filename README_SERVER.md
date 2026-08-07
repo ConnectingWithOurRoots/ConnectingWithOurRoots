@@ -24,11 +24,10 @@ El servidor corre por defecto en http://localhost:3000
 - Interfaz administrativa (SQL-like) disponible en `http://localhost:3000/admin`.
 
 Notas:
-- La base de datos SQLite se guarda en `comments.db` dentro de este repositorio.
+- La base de datos SQLite se guarda en `comments.db` dentro de este repositorio cuando corres el servidor localmente.
 - Si usas Docker, la base de datos queda en `./data/comments.db`.
-- El sitio ya no guarda comentarios en el navegador; solo los persiste en la API conectada a SQLite.
-- Para levantar todo junto con Docker, usa `docker compose up --build` desde la raíz del repo.
-- Si abres `index.html` desde un host que no sea el mismo servidor Node, debes configurar `comments-api-base` o `window.COMMENTS_API_BASE`.
+- Si despliegas en Render, usa la ruta `DB_PATH=/opt/render/project/src/data/comments.db`.
+- El frontend en GitHub Pages debe apuntar a la URL pública de la API con `comments-api-base`.
 
 Docker:
 
