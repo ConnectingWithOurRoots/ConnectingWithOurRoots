@@ -622,7 +622,7 @@ td.num{font-family:'IBM Plex Mono'; font-weight:600;}
 
     <div class="block feedback-block">
       <h3 data-i18n="home.feedback.h">Déjanos tu comentario</h3>
-      <p class="desc" data-i18n="home.feedback.d">Cuéntanos qué te gustó o qué deberíamos mejorar. Se guarda de forma local en este navegador.</p>
+      <p class="desc" data-i18n="home.feedback.d">Cuéntanos qué te gustó o qué deberíamos mejorar. Se guarda en la base de datos para verse en cualquier dispositivo.</p>
       <div class="card feedback-form">
         <textarea id="feedback-text" data-i18n-placeholder="home.feedback.ph" placeholder="Escribe tu comentario aquí..."></textarea>
         <div class="feedback-actions">
@@ -1056,7 +1056,7 @@ const I18N = {
   "home.map2.title":{es:"Bodegas en destino",en:"Destination warehouses"},
   "home.map2.badge":{es:"2 bodegas",en:"2 warehouses"},
   "home.feedback.h":{es:"Déjanos tu comentario",en:"Leave us your comment"},
-  "home.feedback.d":{es:"Cuéntanos qué te gustó o qué deberíamos mejorar. Se guarda de forma local en este navegador.",en:"Tell us what you liked or what we should improve. It is saved locally in this browser."},
+  "home.feedback.d":{es:"Cuéntanos qué te gustó o qué deberíamos mejorar. Se guarda en la base de datos para verse en cualquier dispositivo.",en:"Tell us what you liked or what we should improve. It is saved in the database so it appears on any device."},
   "home.feedback.ph":{es:"Escribe tu comentario aquí...",en:"Write your comment here..."},
   "home.feedback.btn":{es:"Enviar comentario",en:"Send comment"},
   "home.card.go":{es:"Ver operación",en:"View operation"},
@@ -1467,77 +1467,6 @@ function renderTimelines(){
   }
 }
 
-const FEEDBACK_DB_NAME = 'ght-feedback-local-db';
-const FEEDBACK_DB_VERSION = 1;
-const FEEDBACK_STORE = 'comments';
-let feedbackDbPromise = null;
-
-function openFeedbackDb(){
-  if(!('indexedDB' in window)) return Promise.resolve(null);
-  if(feedbackDbPromise) return feedbackDbPromise;
-
-  feedbackDbPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(FEEDBACK_DB_NAME, FEEDBACK_DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if(!db.objectStoreNames.contains(FEEDBACK_STORE)){
-        db.createObjectStore(FEEDBACK_STORE, { keyPath:'id', autoIncrement:true });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-
-  return feedbackDbPromise;
-}
-
-async function getFeedbackItems(){
-  const db = await openFeedbackDb();
-  if(!db) return [];
-
-  return await new Promise((resolve, reject) => {
-    const tx = db.transaction(FEEDBACK_STORE, 'readonly');
-    const store = tx.objectStore(FEEDBACK_STORE);
-    const request = store.getAll();
-    request.onsuccess = () => {
-      const items = Array.isArray(request.result) ? request.result : [];
-      items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-      resolve(items);
-    };
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function saveFeedbackItem(item){
-  const db = await openFeedbackDb();
-  if(!db) return;
-
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(FEEDBACK_STORE, 'readwrite');
-    const store = tx.objectStore(FEEDBACK_STORE);
-    const request = store.add(item);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function trimFeedbackItems(maxItems = 50){
-  const items = await getFeedbackItems();
-  if(items.length <= maxItems) return;
-
-  const db = await openFeedbackDb();
-  if(!db) return;
-
-  const excess = items.slice(0, items.length - maxItems);
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(FEEDBACK_STORE, 'readwrite');
-    const store = tx.objectStore(FEEDBACK_STORE);
-    excess.forEach(item => store.delete(item.id));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
 function formatFeedbackDate(value){
   const date = new Date(value);
   return date.toLocaleString(LANG==='es'?'es-CO':'en-US', {
@@ -1545,21 +1474,27 @@ function formatFeedbackDate(value){
   });
 }
 
+async function fetchFeedbackItems(){
+  const res = await fetch('/api/comments');
+  if(!res.ok){
+    throw new Error('No se pudieron cargar los comentarios');
+  }
+  const items = await res.json();
+  return Array.isArray(items) ? items : [];
+}
+
 async function renderFeedback(){
   const list = document.getElementById('feedback-list');
   const count = document.getElementById('feedback-count');
   if(!list || !count) return;
 
-  // Try server first
-  let items = null;
+  let items = [];
   try {
-    const res = await fetch('/api/comments');
-    if(res.ok) items = await res.json();
-  } catch(e) { items = null; }
-
-  if(!items){
-    // fallback to local IndexedDB
-    items = await getFeedbackItems();
+    items = await fetchFeedbackItems();
+  } catch(e) {
+    count.textContent = LANG === 'es' ? 'No se pudieron cargar los comentarios' : 'Comments could not be loaded';
+    list.innerHTML = `<div class="feedback-empty">${LANG === 'es' ? 'No fue posible conectar con la base de datos en este momento.' : 'It was not possible to connect to the database right now.'}</div>`;
+    return;
   }
 
   count.textContent = items.length
@@ -1589,42 +1524,32 @@ async function submitFeedback(){
   if(!text) return;
 
   const payload = { text, createdAt: new Date().toISOString() };
-  let savedOnServer = false;
   try {
     const res = await fetch('/api/comments', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
-    if(res.ok) savedOnServer = true;
-  } catch(e){ savedOnServer = false; }
-
-  if(!savedOnServer){
-    // fallback to local
-    await saveFeedbackItem(payload);
-    await trimFeedbackItems(50);
+    if(!res.ok){
+      throw new Error('No se pudo guardar el comentario');
+    }
+  } catch(e){
+    alert(LANG === 'es' ? 'No se pudo enviar el comentario. Revisa que el servidor esté en línea.' : 'The comment could not be sent. Check that the server is online.');
+    return;
   }
 
   input.value = '';
   await renderFeedback();
 }
 
-// Clear all comments (try server, fallback to local)
 async function clearAllFeedback(){
   try {
     const res = await fetch('/api/comments', { method: 'DELETE' });
-    if(res.ok){ await renderFeedback(); return; }
-  } catch(e){}
-
-  // fallback: clear indexedDB store
-  const db = await openFeedbackDb();
-  if(!db) return;
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(FEEDBACK_STORE, 'readwrite');
-    const store = tx.objectStore(FEEDBACK_STORE);
-    const req = store.clear();
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-  });
-  await renderFeedback();
+    if(!res.ok){
+      throw new Error('No se pudieron borrar los comentarios');
+    }
+    await renderFeedback();
+  } catch(e){
+    alert(LANG === 'es' ? 'No se pudieron borrar los comentarios.' : 'Comments could not be deleted.');
+  }
 }
 
 function refreshLocalizedPlaceholders(){
